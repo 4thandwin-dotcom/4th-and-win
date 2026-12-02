@@ -210,7 +210,7 @@ a.ylink:hover{filter:brightness(1.15)}
     <div class="grid2">
       <div><label for="platform">Platform</label><select id="platform"><option>Sleeper</option><option>Yahoo</option><option>ESPN</option><option>Other</option></select></div>
       <div><label for="scoring">Scoring</label><select id="scoring"><option>PPR</option><option selected>Half PPR</option><option>Standard</option></select></div>
-      <div><label for="week">NFL week</label><input id="week" type="number" min="1" max="18" value="13" inputmode="numeric"></div>
+      <div><label for="week">NFL week</label><input id="week" type="number" min="1" max="18" value="" inputmode="numeric"></div>
       <div><label for="teams">Teams</label><input id="teams" type="number" min="4" max="20" value="12" inputmode="numeric"></div>
     </div>
     <div class="grid2" style="margin-top:4px">
@@ -411,8 +411,10 @@ let sample=null,current=null,busy=false;
 function toast(t){const el=$('toast');el.textContent=t;el.classList.remove('hidden');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.add('hidden'),2200)}
 async function copy(t){try{await navigator.clipboard.writeText(t);toast('Copied')}catch(e){toast('Copy blocked. Select the text instead.')}}
 
+const CUR_WEEK=(()=>{const d=Math.floor((Date.now()-new Date('2026-09-08T00:00:00-04:00').getTime())/864e5);return Math.max(1,Math.min(18,Math.floor(d/7)+1))})();
 function loadTeam(){
-  const t=team||{platform:'Yahoo',scoring:'Half PPR',week:13,teams:12,sf:false,tep:false,roster:SAMPLE};
+  if(team&&+team.week<CUR_WEEK&&!team.__weekBumped){const was=team.week;team={...team,week:CUR_WEEK};store.set('team',team);setTimeout(()=>toast(`New NFL week (${CUR_WEEK}). Upload fresh roster and matchup screenshots in My team.`),800)}
+  const t=team||{platform:'Yahoo',scoring:'Half PPR',week:CUR_WEEK,teams:12,sf:false,tep:false,roster:SAMPLE};
   $('platform').value=t.platform;$('scoring').value=t.scoring;$('week').value=t.week;$('teams').value=t.teams;
   $('sf').checked=t.sf;$('tep').checked=t.tep;$('roster').value=t.roster;$('slots').value=t.slots||'QB, RB, RB, WR, WR, TE, W/R/T, K, DEF';
   $('wType').value=t.wType||'Rolling priority';$('wInfo').value=t.wInfo||'';$('fa').value=t.fa||'';$('wKeep').value=t.wKeep||'';
@@ -421,7 +423,7 @@ function loadTeam(){
   $('sampleNote').classList.toggle('hidden',!!team);
   leagueLine();
 }
-function readTeam(){return{...(team&&team.id?{id:team.id,stamp:team.stamp,facts:team.facts||'',oddsModel:team.oddsModel,winNow:team.winNow,news:team.news}:{}),platform:$('platform').value,scoring:$('scoring').value,week:+$('week').value||13,teams:+$('teams').value||12,sf:$('sf').checked,tep:$('tep').checked,roster:$('roster').value.trim(),slots:$('slots').value.trim(),wType:$('wType').value,wInfo:$('wInfo').value.trim(),fa:$('fa').value.trim(),wKeep:$('wKeep').value.trim(),oppName:$('oppName').value.trim(),opp:$('opp').value.trim(),myProj:$('myProj').value,oppProj:$('oppProj').value,myName:$('myName').value.trim(),standings:$('standings').value.trim(),playoffs:$('playoffs').value.trim(),sched:$('sched').value.trim(),leagueSched:$('leagueSched').value.trim()}}
+function readTeam(){return{...(team&&team.id?{id:team.id,stamp:team.stamp,facts:team.facts||'',oddsModel:team.oddsModel,winNow:team.winNow,news:team.news}:{}),platform:$('platform').value,scoring:$('scoring').value,week:+$('week').value||CUR_WEEK,teams:+$('teams').value||12,sf:$('sf').checked,tep:$('tep').checked,roster:$('roster').value.trim(),slots:$('slots').value.trim(),wType:$('wType').value,wInfo:$('wInfo').value.trim(),fa:$('fa').value.trim(),wKeep:$('wKeep').value.trim(),oppName:$('oppName').value.trim(),opp:$('opp').value.trim(),myProj:$('myProj').value,oppProj:$('oppProj').value,myName:$('myName').value.trim(),standings:$('standings').value.trim(),playoffs:$('playoffs').value.trim(),sched:$('sched').value.trim(),leagueSched:$('leagueSched').value.trim()}}
 function syncLine(){const el=$('syncLine');if(!el)return;const t=team;{const h=$('xmainHint');if(h)h.classList.toggle('hidden',!isOwnerView||curLeague!=='main'||!!(t&&t.id==='xmain'))}el.textContent=t&&t.id==='xmain'&&t.stamp?'Synced from Yahoo '+new Date(t.stamp).toLocaleString([],{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):''}
 function leagueLine(){syncLine();const t=team||readTeam();$('leagueLine').textContent=`${t.platform} · ${t.scoring}${t.sf?' · Superflex':''}${t.tep?' · TE premium':''} · Week ${t.week}${t.opp?` · vs ${t.oppName||'opponent'}${t.myProj&&t.oppProj?` (proj ${t.myProj} to ${t.oppProj})`:''}`:''}`}
 
