@@ -205,6 +205,12 @@ a.ylink:hover{filter:brightness(1.15)}
 
 <!-- TEAM -->
 <section id="v-team" class="hidden" aria-label="My team">
+  <div class="card" id="sleeperCard">
+    <h2 style="font-size:22px;margin-bottom:6px">Play on Sleeper? Load everything in one tap</h2>
+    <p class="note" style="margin:0 0 12px">Type your Sleeper username: Octo loads every league you're in, with your roster, this week's opponent, standings and schedule. No password needed (Sleeper league data is public).</p>
+    <div style="display:flex;gap:8px"><input id="slUser" placeholder="Sleeper username" autocomplete="off" autocapitalize="off" style="flex:1"><button type="button" class="primary" id="slGo" style="flex:none;min-width:120px">Load my leagues</button></div>
+    <p id="slMsg" class="note" style="margin:8px 0 0"></p>
+  </div>
   <div class="card">
     <h2 style="font-size:22px;margin-bottom:12px">My league</h2>
     <div class="grid2">
@@ -2047,6 +2053,84 @@ if(window.claude&&claude.use){
     else{$('askBtn').textContent='Octo is offline here';$('askBtn').disabled=true}
   }).catch(()=>{$('askBtn').textContent='Octo is offline here'});
 }else{$('askBtn').textContent='Octo is offline here'}
+/* Sleeper import: loads every league for a username into the app (read-only public API). */
+(function(){
+  const API='https://api.sleeper.app/v1';
+  const get=u=>fetch(API+u).then(r=>{if(!r.ok)throw new Error('Sleeper '+r.status);return r.json()});
+  const SLOT={QB:'QB',RB:'RB',WR:'WR',TE:'TE',K:'K',DEF:'DEF',FLEX:'W/R/T',SUPER_FLEX:'Q/W/R/T',REC_FLEX:'W/T',WRRB_FLEX:'W/R'};
+  const msg=t=>{const e=document.getElementById('slMsg');if(e)e.textContent=t};
+  async function load(){
+    const user=(document.getElementById('slUser').value||'').trim();
+    if(!user){msg('Type your Sleeper username first.');return}
+    const btn=document.getElementById('slGo');btn.disabled=true;
+    try{
+      msg('Finding your Sleeper account…');
+      const st=await get('/state/nfl');const week=+(st.display_week||st.week||CUR_WEEK),season=st.league_season||st.season;
+      const u=await get('/user/'+encodeURIComponent(user)).catch(()=>null);
+      if(!u||!u.user_id){msg('No Sleeper account with that username. Check the spelling.');btn.disabled=false;return}
+      const L=await get(`/user/${u.user_id}/leagues/nfl/${season}`);
+      if(!L.length){msg(`No ${season} leagues found for ${user}.`);btn.disabled=false;return}
+      msg('Loading the NFL player list…');
+      const P=await fetch('/api/players').then(r=>r.json());
+      const nameOf=id=>(P[id]||[id])[0],posOf=id=>(P[id]||[])[1]||'',tmOf=id=>(P[id]||[])[2]||'',tagOf=id=>(P[id]||[])[3]||'';
+      let trending=[];try{trending=await get('/players/nfl/trending/add?lookback_hours=48&limit=60')}catch(e){}
+      let first=null,n=0;
+      for(const lg of L){
+        n++;msg(`Loading ${lg.name} (${n} of ${L.length})…`);
+        const [rosters,users,mNow,mLast]=await Promise.all([get(`/league/${lg.league_id}/rosters`),get(`/league/${lg.league_id}/users`),get(`/league/${lg.league_id}/matchups/${week}`).catch(()=>[]),week>1?get(`/league/${lg.league_id}/matchups/${week-1}`).catch(()=>[]):Promise.resolve([])]);
+        const uname={};for(const x of users)uname[x.user_id]=(x.metadata&&x.metadata.team_name)||x.display_name||'Team';
+        const rname=r=>uname[r.owner_id]||('Team '+r.roster_id);
+        const me=rosters.find(r=>r.owner_id===u.user_id||(r.co_owners||[]).includes(u.user_id));
+        if(!me)continue;
+        const lastPts={};for(const m of mLast)Object.assign(lastPts,m.players_points||{});
+        const posSlots=(lg.roster_positions||[]).filter(s=>s!=='BN'&&s!=='IR'&&s!=='TAXI');
+        const line=(id,slot,withLast)=>{const pos=posOf(id),tag=tagOf(id);const lab=slot==='BN'||slot==='IR'?`${slot} ${pos}`:(['QB','RB','WR','TE','K','DEF'].includes(slot)?slot:`FLEX ${pos}`);return `${lab} ${nameOf(id)}${pos==='DEF'?'':', '+tmOf(id)}${tag?` (${tag})`:''}${withLast&&lastPts[id]!=null?` [last wk ${(+lastPts[id]).toFixed(2)}]`:''}`};
+        const lineup=r=>{const S=(r.starters||[]);const out=[];S.forEach((id,i)=>{if(id&&id!=='0')out.push(line(id,SLOT[posSlots[i]]||posSlots[i],true))});return out};
+        const starters=new Set(me.starters||[]),res=new Set(me.reserve||[]);
+        const roster=[...lineup(me),...(me.players||[]).filter(id=>!starters.has(id)&&!res.has(id)).map(id=>line(id,'BN',true)),...[...res].map(id=>line(id,'IR',true))].join('\n');
+        const myM=mNow.find(m=>m.roster_id===me.roster_id),oppM=myM&&myM.matchup_id!=null?mNow.find(m=>m.matchup_id===myM.matchup_id&&m.roster_id!==me.roster_id):null;
+        const oppR=oppM?rosters.find(r=>r.roster_id===oppM.roster_id):null;
+        const opp=oppR?(oppM.starters||oppR.starters||[]).map((id,i)=>id&&id!=='0'?line(id,SLOT[posSlots[i]]||posSlots[i],false):null).filter(Boolean).join('\n'):'';
+        const pts=r=>(+(r.settings.fpts||0)+(+(r.settings.fpts_decimal||0))/100);
+        const pa=r=>(+(r.settings.fpts_against||0)+(+(r.settings.fpts_against_decimal||0))/100);
+        const sorted=[...rosters].sort((a,b)=>(b.settings.wins-a.settings.wins)||(pts(b)-pts(a)));
+        const standings=`Through week ${week-1} (rank, team, W-L-T, points for, points against):\n`+sorted.map((r,i)=>`${i+1} ${rname(r)}${r===me?' (the manager)':''} ${r.settings.wins}-${r.settings.losses}-${r.settings.ties||0}, PF ${pts(r).toFixed(2)}, PA ${pa(r).toFixed(2)}${r===me&&r.settings.waiver_position?`, waiver priority ${r.settings.waiver_position}`:''}`).join('\n');
+        const S=lg.settings||{},last=(S.playoff_week_start||15)-1;
+        const sched=[],lsched=[];
+        for(let w=week;w<=last&&w<=18;w++){
+          const M=w===week?mNow:await get(`/league/${lg.league_id}/matchups/${w}`).catch(()=>[]);
+          const by={};for(const m of M)if(m.matchup_id!=null)(by[m.matchup_id]=by[m.matchup_id]||[]).push(m.roster_id);
+          const games=Object.values(by).filter(g=>g.length===2).map(g=>g.map(id=>rname(rosters.find(r=>r.roster_id===id))));
+          if(games.length)lsched.push(`Week ${w}: `+games.map(g=>g.join(' vs ')).join('; '));
+          const mine=games.find(g=>g.includes(rname(me)));if(mine)sched.push(`Week ${w}: ${mine.find(x=>x!==rname(me))}.`);
+        }
+        const owned=new Set(rosters.flatMap(r=>r.players||[]));
+        const fa=trending.filter(t=>!owned.has(t.player_id)&&P[t.player_id]&&['QB','RB','WR','TE','K','DEF'].includes(posOf(t.player_id))).slice(0,25).map(t=>`${posOf(t.player_id)} ${nameOf(t.player_id)}${posOf(t.player_id)==='DEF'?'':', '+tmOf(t.player_id)}${tagOf(t.player_id)?` (${tagOf(t.player_id)})`:''} [added in ${t.count} Sleeper leagues in the last 48 hours]`).join('\n');
+        const rec=(lg.scoring_settings||{}).rec;
+        const faab=S.waiver_type===2;
+        const t={id:'sl_'+lg.league_id,stamp:new Date().toISOString(),platform:'Sleeper',scoring:rec>=1?'PPR':rec>=0.5?'Half PPR':'Standard',week,teams:lg.total_rosters||rosters.length,
+          sf:(lg.roster_positions||[]).includes('SUPER_FLEX'),tep:((lg.scoring_settings||{}).bonus_rec_te||0)>0,
+          slots:posSlots.map(s=>SLOT[s]||s).join(', '),roster,opp,oppName:oppR?rname(oppR):'',myName:rname(me),myProj:'',oppProj:'',
+          wType:faab?'FAAB budget':'Rolling priority',wInfo:faab?`$${(S.waiver_budget||100)-(me.settings.waiver_budget_used||0)} of $${S.waiver_budget||100} left`:(me.settings.waiver_position?`Priority ${me.settings.waiver_position} of ${rosters.length}`:''),
+          fa,wKeep:'',standings,playoffs:`Top ${S.playoff_teams||'?'} of ${rosters.length} make the playoffs. Regular season ends after week ${last}. Playoffs start week ${S.playoff_week_start||'?'}.${S.trade_deadline?` Trade deadline: week ${S.trade_deadline}.`:''}`,
+          sched:sched.join(' '),leagueSched:lsched.join('\n'),
+          facts:`Loaded from Sleeper ${new Date().toLocaleString()}. Sleeper does not provide projections: judge players on role, matchup and recent points. The available-player list shows the most-added players across Sleeper in the last 48 hours that are free in this league; it is not the full waiver wire.`};
+        const id=t.id;
+        if(!leagues.find(x=>x.id===id))leagues.push({id,name:lg.name});else leagues.find(x=>x.id===id).name=lg.name;
+        store.setIn(id,'team',t);
+        if(!first)first=id;
+      }
+      saveLeagues();
+      if(!first){msg('Found your leagues, but none had a roster owned by you.');btn.disabled=false;return}
+      msg(`Loaded ${n} league${n>1?'s':''}. Switching to the first one.`);
+      switchLeague(first);show('plan');
+    }catch(e){console.error(e);msg('Could not reach Sleeper. Try again in a minute.')}
+    btn.disabled=false;
+  }
+  document.getElementById('slGo').addEventListener('click',load);
+  document.getElementById('slUser').addEventListener('keydown',e=>{if(e.key==='Enter')load()});
+})();
+
 }
 </script>
 </body>
