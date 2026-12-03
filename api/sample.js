@@ -30,23 +30,33 @@ module.exports = async (req, res) => {
     ...images.map(i => ({ type: 'image', source: { type: 'base64', media_type: i.media_type || 'image/jpeg', data: String(i.data || '') } })),
     { type: 'text', text: prompt }
   ];
-  try {
+  const call = async (extra) => {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
       body: JSON.stringify({
         model: images.length ? VISION_MODEL : MODEL,
-        max_tokens: 4096,
-        system: 'You are Octo, the analyst inside the 4th & Win fantasy football app. Reply with one valid JSON object only: no markdown fences, no text before or after it.',
+        max_tokens: 8192,
+        system: 'You are Octo, the analyst inside the 4th & Win fantasy football app. Reply with one valid JSON object only: no markdown fences, no text before or after it. Keep every string short and escape any double quotes inside strings.' + (extra || ''),
         messages: [{ role: 'user', content }]
       })
     });
     const j = await r.json();
+    return { r, j, text: (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('') };
+  };
+  try {
+    let { r, j, text } = await call();
     if (r.status === 429) return res.status(429).json({ error: 'Busy, try again in a minute' });
     if (!r.ok) { console.error('anthropic', r.status, JSON.stringify(j).slice(0, 500)); return res.status(502).json({ error: 'Octo is offline right now. Try again in a minute.' }); }
-    const text = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
-    console.log('usage', JSON.stringify(j.usage || {}));
-    return res.status(200).json({ result: parseJson(text) });
+    console.log('usage', JSON.stringify(j.usage || {}), 'stop', j.stop_reason);
+    try { return res.status(200).json({ result: parseJson(text) }); }
+    catch (e) {
+      console.error('bad json, retrying. stop:', j.stop_reason, 'head:', text.slice(0, 200), 'tail:', text.slice(-200));
+      ({ r, j, text } = await call(' Your previous answer was not valid JSON. Be brief.'));
+      if (!r.ok) return res.status(502).json({ error: 'Octo fumbled that one. Try again.' });
+      console.log('usage-retry', JSON.stringify(j.usage || {}), 'stop', j.stop_reason);
+      return res.status(200).json({ result: parseJson(text) });
+    }
   } catch (e) {
     console.error(e);
     return res.status(502).json({ error: 'Octo fumbled that one. Try again.' });
