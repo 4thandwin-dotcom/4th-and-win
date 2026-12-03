@@ -2192,7 +2192,8 @@ if(window.claude&&claude.use){
   function restoreSleeper(){if(SC.parentNode!==SCHOME)SCHOME.insertBefore(SC,SCNEXT);SC.classList.remove('hidden')}
   function step(n,txt,forId,msgId){return `<div style="display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:start;padding:10px 0;border-top:1px solid var(--line)"><span class="disp" style="width:30px;height:30px;border-radius:99px;background:var(--orange);color:#1A0E08;display:flex;align-items:center;justify-content:center;font-weight:700">${n}</span><div><p style="margin:0 0 8px">${txt}</p><label for="${forId}" class="ghost" style="display:flex;align-items:center;justify-content:center;min-height:46px;border-radius:12px;cursor:pointer;border:1px dashed var(--line);font-weight:600">Upload screenshot ${n}</label><p class="note" data-mirror="${msgId}" style="margin:6px 0 0"></p></div></div>`}
   function render(){
-    for(const b of document.querySelectorAll('#wPlat button')){const on=b.dataset.p===plat;b.style.background=on?'var(--orange)':'';b.style.color=on?'#1A0E08':''}
+    const BC={Sleeper:'#12B5A6',Yahoo:'#6001D2',ESPN:'#D00000',Other:'#5A6675'};
+    for(const b of document.querySelectorAll('#wPlat button')){const c=BC[b.dataset.p],on=b.dataset.p===plat;b.style.border=`2px solid ${c}`;b.style.background=on?c:`${c}22`;b.style.color='#fff';b.style.boxShadow=on?`0 0 0 3px ${c}55`:''}
     if(!plat){B.innerHTML='';restoreSleeper();return}
     if(plat==='Sleeper'){
       B.innerHTML='<p class="note" style="margin:0 0 8px">Sleeper shares league data publicly, so all you need is your username. Every league you\'re in loads at once.</p>';
@@ -2213,7 +2214,7 @@ if(window.claude&&claude.use){
   document.getElementById('wPlat').addEventListener('click',e=>{const b=e.target.closest('button[data-p]');if(!b)return;plat=b.dataset.p;render()});
   function check(){const need=needsSetup();W.classList.toggle('hidden',!need);{const pc=document.getElementById('planHead').closest('.card');if(pc)pc.classList.toggle('hidden',need)}if(!need){plat=null;render();const h=SC.querySelector('h2');if(h)h.classList.remove('hidden');const n=SC.querySelector('p.note');if(n)n.classList.remove('hidden');SC.style.cssText=''}}
   const _sw=switchLeague;switchLeague=function(id){_sw(id);check()};
-  setInterval(check,1500);check();
+  setInterval(check,1500);check();render();
 })();
 
 }
