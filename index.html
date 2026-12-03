@@ -2209,7 +2209,7 @@ if(window.claude&&claude.use){
   function mirror(){for(const p of B.querySelectorAll('[data-mirror]')){const src=document.getElementById(p.dataset.mirror);p.textContent=src?src.textContent:''}}
   setInterval(()=>{if(!W.classList.contains('hidden'))mirror()},700);
   document.getElementById('wPlat').addEventListener('click',e=>{const b=e.target.closest('button[data-p]');if(!b)return;plat=b.dataset.p;render()});
-  function check(){const need=needsSetup();W.classList.toggle('hidden',!need);if(!need){plat=null;render();const h=SC.querySelector('h2');if(h)h.classList.remove('hidden');const n=SC.querySelector('p.note');if(n)n.classList.remove('hidden');SC.style.cssText=''}}
+  function check(){const need=needsSetup();W.classList.toggle('hidden',!need);{const pc=document.getElementById('planHead').closest('.card');if(pc)pc.classList.toggle('hidden',need)}if(!need){plat=null;render();const h=SC.querySelector('h2');if(h)h.classList.remove('hidden');const n=SC.querySelector('p.note');if(n)n.classList.remove('hidden');SC.style.cssText=''}}
   const _sw=switchLeague;switchLeague=function(id){_sw(id);check()};
   setInterval(check,1500);check();
 })();
