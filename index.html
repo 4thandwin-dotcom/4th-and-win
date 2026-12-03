@@ -2217,6 +2217,69 @@ if(window.claude&&claude.use){
   setInterval(check,1500);check();render();
 })();
 
+/* My team: clearer layout (status checklist, numbered steps, collapsible details, auto-save). */
+(function(){
+  const V=document.getElementById('v-team'),$$=id=>document.getElementById(id);
+  const cLeague=$$('platform').closest('.card'),cRoster=$$('roster').closest('.card'),cOpp=$$('opp').closest('.card'),cStand=$$('standings').closest('.card'),SCd=$$('sleeperCard');
+  // 1. numbered step titles
+  const title=(c,n,t,sub)=>{const h=c.querySelector('h2');h.innerHTML=`<span style="display:inline-flex;width:28px;height:28px;border-radius:99px;background:var(--orange);color:#1A0E08;align-items:center;justify-content:center;font-size:15px;margin-right:8px;vertical-align:2px">${n}</span>${t}`;const p=c.querySelector('h2+p.note');if(p&&sub)p.textContent=sub};
+  title(cRoster,1,'Your roster','Upload a screenshot of your team page. Octo reads every player, injury tag and projection.');
+  title(cOpp,2,"This week's matchup",'Upload the matchup screen (both lineups and projected points). Octo uses it to decide when to play it safe and when to swing big.');
+  title(cStand,3,'Standings and schedule','Upload the standings. Octo uses them for your playoff odds and title chance.');
+  // 2. collapse the raw fields into "check or edit" sections
+  function fold(card,ids,label){
+    const d=document.createElement('details');d.className='mtEdit';d.style.marginTop='10px';
+    d.innerHTML=`<summary style="cursor:pointer;font-weight:600;font-size:15px;color:var(--deep)">${label}</summary><div style="margin-top:8px"></div>`;
+    const box=d.lastChild;const first=$$(ids[0]);const anchor=first.closest('.grid2')||(first.previousElementSibling&&first.previousElementSibling.tagName==='LABEL'?first.previousElementSibling:first);
+    anchor.before(d);
+    for(const id of ids){const el=$$(id);const wrap=el.closest('.grid2')&&el.closest('.grid2').parentNode===card?el.closest('.grid2'):null;const lab=card.querySelector(`label[for="${id}"]`);if(wrap){if(!box.contains(wrap))box.append(wrap)}else{if(lab&&!lab.classList.contains('ghost'))box.append(lab);box.append(el)}}
+    return d;
+  }
+  const dRoster=fold(cRoster,['roster'],'Check or edit your players');
+  const dOpp=fold(cOpp,['oppName','myProj','opp'],'Check or edit the matchup');
+  const cl=$$('clearOpp');if(cl)dOpp.lastChild.append(cl);
+  const dStand=fold(cStand,['myName','standings','playoffs','sched','leagueSched'],'Check or edit standings, playoffs and schedule');
+  const sn=[...cStand.querySelectorAll('p.note')].pop();if(sn&&/Needed for playoff odds/.test(sn.textContent))dStand.lastChild.append(sn);
+  // 3. league settings: collapsed card at the bottom
+  const lset=document.createElement('details');lset.className='card';lset.id='mtSettings';
+  lset.innerHTML='<summary style="cursor:pointer;font-weight:700;font-size:18px">League settings <span id="mtSetSum" style="font-weight:500;font-size:14px;color:var(--mute)"></span></summary><div style="margin-top:10px"></div>';
+  cStand.after(lset);const h=cLeague.querySelector('h2');if(h)h.remove();while(cLeague.firstChild)lset.lastChild.append(cLeague.firstChild);cLeague.remove();
+  // 4. status card at the top
+  const st=document.createElement('div');st.className='card';st.id='mtStatus';V.prepend(st);
+  const save=$$('saveTeam');save.textContent='Done: build my game plan';
+  let tSave=0;
+  function quiet(){try{team=readTeam();store.set('team',team);leagueLine();renameLeague();renderLeagueCards()}catch(e){}}
+  V.addEventListener('input',e=>{if(e.target.closest('#sleeperCard'))return;clearTimeout(tSave);tSave=setTimeout(()=>{quiet();paint()},800)});
+  V.addEventListener('change',e=>{if(e.target.closest('#sleeperCard'))return;clearTimeout(tSave);tSave=setTimeout(()=>{quiet();paint()},300)});
+  save.addEventListener('click',()=>{setTimeout(()=>{show('plan');const b=$$('planBtn');if(b&&!b.disabled)b.click()},150)});
+  const lines=id=>($$(id).value||'').split('\n').map(x=>x.trim()).filter(Boolean);
+  function paint(){
+    const rs=lines('roster'),sample=$$('roster').value===SAMPLE;
+    const okR=rs.length>=5&&!sample,okO=lines('opp').length>=3,okS=lines('standings').length>=3,okSch=!!($$('leagueSched').value.trim()||$$('sched').value.trim());
+    const inj=rs.filter(l=>/\((Q|D|O|IR|IR-R|PUP|SUSP)\)/.test(l)).length;
+    const L=leagues.find(l=>l.id===curLeague),plat=$$('platform').value,isSl=String(curLeague).startsWith('sl_');
+    const row=(ok,t,d,go)=>`<li style="display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)"><span style="width:24px;height:24px;flex:none;border-radius:99px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;background:${ok?'var(--green)':'transparent'};color:${ok?'#fff':'var(--mute)'};border:${ok?'none':'2px solid var(--line)'}">${ok?'✓':''}</span><span style="flex:1"><b>${t}</b><br><span style="font-size:13px;color:var(--mute)">${d}</span></span>${ok?'':`<button type="button" class="ghost" data-go="${go}" style="min-height:36px;padding:4px 12px;font-size:13px;flex:none">Add</button>`}</li>`;
+    const all=okR&&okO&&okS;
+    st.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><h2 style="font-size:22px">${esc(L?L.name:'My league')}</h2><span style="font-size:13px;color:var(--mute)">${esc(plat)} · ${esc($$('scoring').value)} · ${esc($$('teams').value||'?')} teams · week ${esc($$('week').value||CUR_WEEK)}</span></div>
+      <p class="note" style="margin:4px 0 6px">${all?'Everything Octo needs is here. Changes save automatically.':'Octo needs these to build your plan. Changes save automatically.'}</p>
+      <ul style="list-style:none;padding:0;margin:0">
+        ${row(okR,'Your roster',okR?`${rs.length} players${inj?` · ${inj} injured`:''}`:'Upload a screenshot of your team page','r')}
+        ${row(okO,"This week's matchup",okO?`vs ${esc($$('oppName').value||'opponent')}${$$('myProj').value&&$$('oppProj').value?` · projected ${esc($$('myProj').value)} to ${esc($$('oppProj').value)}`:''}`:'Upload the matchup screen','o')}
+        ${row(okS,'Standings'+(okSch?' and schedule':''),okS?`${lines('standings').filter(l=>/^\d/.test(l)).length||lines('standings').length} teams${okSch?'':' · schedule missing: playoff odds will be rough'}`:'Upload the standings table','s')}
+      </ul>
+      ${isSl?`<p class="note" style="margin:10px 0 0">Loaded from Sleeper. Tap <b>Refresh my leagues</b> below to update everything.</p>`:''}`;
+    $$('mtSetSum').textContent=`· ${plat}, ${$$('scoring').value}, ${$$('teams').value||'?'} teams`;
+    if(!paint.done){paint.done=1;dRoster.open=!okR;dOpp.open=false;dStand.open=false}
+    // Sleeper card: refresh mode for Sleeper leagues, compact elsewhere once set up
+    const u=(()=>{try{return localStorage.getItem('4w_slUser')||''}catch(e){return ''}})();
+    if(!W_IN()){if(u&&!$$('slUser').value)$$('slUser').value=u;$$('slGo').textContent=isSl?'Refresh my leagues':'Load my leagues';SCd.classList.toggle('hidden',!isSl&&okR);SCd.querySelector('h2').textContent=isSl?'Sleeper':'Play on Sleeper? Load everything in one tap'}
+  }
+  const W_IN=()=>{const w=document.getElementById('welcome');return w&&w.contains(SCd)};
+  st.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(!b)return;const c={r:cRoster,o:cOpp,s:cStand}[b.dataset.go];c.scrollIntoView({behavior:'smooth',block:'start'});const lab=c.querySelector('label.ghost');if(lab){lab.style.boxShadow='0 0 0 4px rgba(255,107,61,.45)';setTimeout(()=>lab.style.boxShadow='',2200)}});
+  $$('slGo').addEventListener('click',()=>{try{localStorage.setItem('4w_slUser',($$('slUser').value||'').trim())}catch(e){}},true);
+  setInterval(()=>{if(!V.classList.contains('hidden'))paint()},1500);paint();
+})();
+
 }
 </script>
 </body>
