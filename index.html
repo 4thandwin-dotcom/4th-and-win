@@ -2348,7 +2348,7 @@ if(window.claude&&claude.use){
     say('Octo is reading what you pasted…');
     const mine=$$('roster').value.trim();
     try{
-      const r=await sample.json(`Below is text the user copied from a fantasy football website page (Yahoo, ESPN, Sleeper, NFL or similar), including menus and ads. Work out which page it is and pull out the data.
+      const r=await sample.json(`Below is text the user copied from a fantasy football website page (Yahoo, ESPN, Sleeper, NFL or similar), including menus and ads. Work out which page it is and pull out the data. A page can hold several sections (for example a league home page with this week's matchups and the standings table): fill every part you find.
 kind: roster = the user's own team page; matchup = a head-to-head matchup page; standings = the league standings page; players = a list of available players or free agents.
 ${mine&&mine!==SAMPLE?`The user's roster is already known:\n${mine}\nOn a matchup page, the opponent is the team that is not this one.`:'On a matchup page with two teams, the user is usually listed first or marked as "My team"; the other team is the opponent.'}
 Always write each player's full first and last name as the NFL lists him, including suffixes; expand shortened names using the team and position shown. For a defense write the full team name. Copy injury tags (Q, D, O, IR, IR-R, PUP, SUSP).
@@ -2356,7 +2356,7 @@ Reply with JSON only:
 {"kind":"roster|matchup|standings|players","platform":"Yahoo|ESPN|Sleeper|Other","league_name":"if shown or empty","team_name":"the user's team name if shown or empty","week":number or null,"scoring":"PPR|Half PPR|Standard|unknown",
 "players":[{"slot":"QB|RB|WR|TE|FLEX|K|DEF|BN|IR","pos":"QB|RB|WR|TE|K|DEF","name":"","team":"","status":"","proj":number or null,"last":number or null}],
 "opponent_name":"","opponent_starters":[{"slot":"","pos":"","name":"","team":"","status":"","proj":number or null}],"my_projected":number or null,"opponent_projected":number or null,
-"teams":[{"rank":number,"name":"","record":"W-L-T","pf":number or null,"pa":number or null,"streak":""}],"schedule":"","playoffs":"",
+"teams":[{"rank":number,"name":"","record":"W-L-T","pf":number or null,"pa":number or null,"streak":""}],"schedule":"","playoffs":"","league_matchups":["this week's games across the league as Team A vs Team B, if listed"],
 "available":[{"pos":"","name":"","team":"","status":"","proj":number or null,"rostered":"","waiver":"FA or W (date) or empty"}]}
 Leave the parts that do not apply empty.
 
@@ -2368,12 +2368,14 @@ ${raw.slice(0,30000)}`,{modelTier:'default'});
       if(r&&+r.week>0&&+r.week<19)$$('week').value=r.week;
       if(r&&r.team_name&&!$$('myName').value)$$('myName').value=r.team_name;
       if(r&&r.league_name&&/^(My league|New league)/.test(($$('leagueName').value||'My league')))$$('leagueName').value=r.league_name;
-      if(k==='roster'&&r.players&&r.players.length){$$('roster').value=r.players.map(p=>`${slotOf(p)} ${pl(p)}${typeof p.proj==='number'?' [proj '+p.proj+']':''}${typeof p.last==='number'?' [last wk '+p.last+']':''}`).join('\n');done=`✓ Your roster: ${r.players.length} players`}
-      else if(k==='matchup'&&r.opponent_starters&&r.opponent_starters.length){$$('opp').value=r.opponent_starters.map(p=>`${slotOf(p)} ${pl(p)}${typeof p.proj==='number'?' [proj '+p.proj+']':''}`).join('\n');if(r.opponent_name)$$('oppName').value=r.opponent_name;if(typeof r.my_projected==='number')$$('myProj').value=r.my_projected;if(typeof r.opponent_projected==='number')$$('oppProj').value=r.opponent_projected;
-        if((!mine||mine===SAMPLE)&&r.players&&r.players.length)$$('roster').value=r.players.map(p=>`${slotOf(p)} ${pl(p)}${typeof p.proj==='number'?' [proj '+p.proj+']':''}`).join('\n');
-        done=`✓ Matchup: vs ${r.opponent_name||'opponent'}, ${r.opponent_starters.length} starters`}
-      else if(k==='standings'&&r.teams&&r.teams.length){$$('standings').value=r.teams.map(x=>`${x.rank??''} ${x.name||''} ${x.record||''}${typeof x.pf==='number'?', PF '+x.pf:''}${typeof x.pa==='number'?', PA '+x.pa:''}${x.streak?', '+x.streak:''}`.trim()).join('\n');if(r.schedule)$$('sched').value=r.schedule;if(r.playoffs)$$('playoffs').value=r.playoffs;done=`✓ Standings: ${r.teams.length} teams`}
-      else if(k==='players'&&r.available&&r.available.length){$$('fa').value=r.available.map(p=>`${p.pos||''} ${pl(p)}${typeof p.proj==='number'?' [proj '+p.proj+']':''}${p.rostered?' ['+p.rostered+' rostered]':''}${p.waiver?' ['+p.waiver+']':''}`.trim()).join('\n');done=`✓ Available players: ${r.available.length}`}
+      const D=[];
+      const isMatch=r.opponent_starters&&r.opponent_starters.length;
+      if(r.players&&r.players.length&&(k==='roster'||((!mine||mine===SAMPLE)&&isMatch))){$$('roster').value=r.players.map(p=>`${slotOf(p)} ${pl(p)}${typeof p.proj==='number'?' [proj '+p.proj+']':''}${typeof p.last==='number'?' [last wk '+p.last+']':''}`).join('\n');D.push(`your roster (${r.players.length} players)`)}
+      if(isMatch){$$('opp').value=r.opponent_starters.map(p=>`${slotOf(p)} ${pl(p)}${typeof p.proj==='number'?' [proj '+p.proj+']':''}`).join('\n');if(r.opponent_name)$$('oppName').value=r.opponent_name;if(typeof r.my_projected==='number')$$('myProj').value=r.my_projected;if(typeof r.opponent_projected==='number')$$('oppProj').value=r.opponent_projected;D.push(`matchup vs ${r.opponent_name||'opponent'}`)}
+      if(r.teams&&r.teams.length>=4){$$('standings').value=r.teams.map(x=>`${x.rank??''} ${x.name||''} ${x.record||''}${typeof x.pf==='number'?', PF '+x.pf:''}${typeof x.pa==='number'?', PA '+x.pa:''}${x.streak?', '+x.streak:''}`.trim()).join('\n');if(r.schedule)$$('sched').value=r.schedule;if(r.playoffs)$$('playoffs').value=r.playoffs;D.push(`standings (${r.teams.length} teams)`)}
+      if(Array.isArray(r.league_matchups)&&r.league_matchups.filter(Boolean).length>=2){const wk=+$$('week').value||CUR_WEEK;const line=`Week ${wk}: `+r.league_matchups.filter(Boolean).join('; ');const cur=$$('leagueSched').value.split('\n').filter(l=>l.trim()&&!l.startsWith(`Week ${wk}:`));$$('leagueSched').value=[line,...cur].join('\n');D.push("this week's league games")}
+      if(r.available&&r.available.length&&k==='players'){$$('fa').value=r.available.map(p=>`${p.pos||''} ${pl(p)}${typeof p.proj==='number'?' [proj '+p.proj+']':''}${p.rostered?' ['+p.rostered+' rostered]':''}${p.waiver?' ['+p.waiver+']':''}`.trim()).join('\n');D.push(`${r.available.length} available players`)}
+      done=D.length?'✓ Got '+D.join(', '):'';
       if(!done)throw 0;
       $$('roster').dispatchEvent(new Event('input',{bubbles:true}));
       const left=[!$$('roster').value.trim()||$$('roster').value===SAMPLE?'your team page':'',!$$('opp').value.trim()?'your matchup page':'',!$$('standings').value.trim()?'the standings page':''].filter(Boolean);
