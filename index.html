@@ -116,6 +116,18 @@ a.ylink:hover{filter:brightness(1.15)}
 <!-- ASK -->
 <section id="v-plan" aria-label="This week" style="display:flex;flex-direction:column;gap:16px">
   <div id="leagueCards" class="lcards" aria-label="Your leagues"></div>
+  <div class="card hidden" id="welcome" style="border:2px solid var(--orange)">
+    <h2 style="font-size:24px;margin-bottom:4px">Welcome to 4th &amp; Win 👋</h2>
+    <p style="margin:0 0 14px;color:var(--mute)">Connect your league and Octo builds your weekly game plan: who to start, who to claim, and how each move changes your title chance. It takes about 2 minutes.</p>
+    <p style="margin:0 0 8px;font-weight:700">Where do you play?</p>
+    <div id="wPlat" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <button type="button" class="ghost" data-p="Sleeper" style="min-height:56px;font-size:16px;font-weight:700">Sleeper</button>
+      <button type="button" class="ghost" data-p="Yahoo" style="min-height:56px;font-size:16px;font-weight:700">Yahoo</button>
+      <button type="button" class="ghost" data-p="ESPN" style="min-height:56px;font-size:16px;font-weight:700">ESPN</button>
+      <button type="button" class="ghost" data-p="Other" style="min-height:56px;font-size:16px;font-weight:700">Other</button>
+    </div>
+    <div id="wBody" style="margin-top:14px"></div>
+  </div>
   <div id="newsBox" aria-live="polite"></div>
   <div class="card">
     <div id="planHead"></div>
@@ -2165,6 +2177,41 @@ if(window.claude&&claude.use){
   }
   document.getElementById('slGo').addEventListener('click',load);
   document.getElementById('slUser').addEventListener('keydown',e=>{if(e.key==='Enter')load()});
+})();
+
+/* First-visit onboarding: pick a platform, connect in place. */
+(function(){
+  const W=document.getElementById('welcome'),B=document.getElementById('wBody'),SC=document.getElementById('sleeperCard'),SCHOME=SC.parentNode,SCNEXT=SC.nextSibling;
+  const WHERE={Yahoo:['Open your team in the Yahoo Fantasy app or site (My Team).','Tap Matchup and screenshot both lineups.','Go to League, then Standings, and screenshot the table.'],
+    ESPN:['Open My Team in the ESPN Fantasy app.','Open Scoreboard or Matchup and screenshot both lineups.','Open League, then Standings, and screenshot the table.'],
+    Other:['Screenshot your team page (your whole roster).','Screenshot this week\'s matchup (both lineups).','Screenshot the league standings.']};
+  let plat=null;
+  const needsSetup=()=>{const t=team;return !t||!t.roster||t.roster===SAMPLE};
+  function restoreSleeper(){if(SC.parentNode!==SCHOME)SCHOME.insertBefore(SC,SCNEXT);SC.classList.remove('hidden')}
+  function step(n,txt,forId,msgId){return `<div style="display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:start;padding:10px 0;border-top:1px solid var(--line)"><span class="disp" style="width:30px;height:30px;border-radius:99px;background:var(--orange);color:#1A0E08;display:flex;align-items:center;justify-content:center;font-weight:700">${n}</span><div><p style="margin:0 0 8px">${txt}</p><label for="${forId}" class="ghost" style="display:flex;align-items:center;justify-content:center;min-height:46px;border-radius:12px;cursor:pointer;border:1px dashed var(--line);font-weight:600">Upload screenshot ${n}</label><p class="note" data-mirror="${msgId}" style="margin:6px 0 0"></p></div></div>`}
+  function render(){
+    for(const b of document.querySelectorAll('#wPlat button')){const on=b.dataset.p===plat;b.style.background=on?'var(--orange)':'';b.style.color=on?'#1A0E08':''}
+    if(!plat){B.innerHTML='';restoreSleeper();return}
+    if(plat==='Sleeper'){
+      B.innerHTML='<p class="note" style="margin:0 0 8px">Sleeper shares league data publicly, so all you need is your username. Every league you\'re in loads at once.</p>';
+      B.appendChild(SC);SC.querySelector('h2').classList.add('hidden');SC.querySelector('p.note').classList.add('hidden');SC.style.padding='0';SC.style.border='none';SC.style.background='transparent';SC.style.boxShadow='none';
+      setTimeout(()=>document.getElementById('slUser').focus(),50);return;
+    }
+    restoreSleeper();
+    const w=WHERE[plat];
+    B.innerHTML=`<p class="note" style="margin:0 0 6px">${plat==='Other'?'Any platform works.':plat+' doesn\'t let other apps read leagues yet, so Octo reads your screenshots instead.'} Three screenshots and you're set:</p>${step(1,w[0],'shot','shotMsg')}${step(2,w[1],'oshot','oshotMsg')}${step(3,w[2],'sshot','sshotMsg')}<button type="button" class="primary" id="wDone" style="width:100%;margin-top:12px;min-height:54px;font-size:17px">Build my game plan</button><p class="note" style="margin:8px 0 0">You can check or edit everything Octo read on the My team tab.</p>`;
+    const sel=document.getElementById('platform');if(sel&&[...sel.options].some(o=>o.value===plat))sel.value=plat;
+    document.getElementById('wDone').onclick=()=>{
+      if(!document.getElementById('roster').value.trim()||document.getElementById('roster').value===SAMPLE){toast('Upload screenshot 1 (your team) first.');return}
+      document.getElementById('saveTeam').click();W.classList.add('hidden');show('plan');setTimeout(()=>document.getElementById('planBtn').click(),300);
+    };
+  }
+  function mirror(){for(const p of B.querySelectorAll('[data-mirror]')){const src=document.getElementById(p.dataset.mirror);p.textContent=src?src.textContent:''}}
+  setInterval(()=>{if(!W.classList.contains('hidden'))mirror()},700);
+  document.getElementById('wPlat').addEventListener('click',e=>{const b=e.target.closest('button[data-p]');if(!b)return;plat=b.dataset.p;render()});
+  function check(){const need=needsSetup();W.classList.toggle('hidden',!need);if(!need){plat=null;render();const h=SC.querySelector('h2');if(h)h.classList.remove('hidden');const n=SC.querySelector('p.note');if(n)n.classList.remove('hidden');SC.style.cssText=''}}
+  const _sw=switchLeague;switchLeague=function(id){_sw(id);check()};
+  setInterval(check,1500);check();
 })();
 
 }
