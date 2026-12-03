@@ -2268,6 +2268,9 @@ if(window.claude&&claude.use){
         ${row(okS,'Standings'+(okSch?' and schedule':''),okS?`${lines('standings').filter(l=>/^\d/.test(l)).length||lines('standings').length} teams${okSch?'':' · schedule missing: playoff odds will be rough'}`:'Upload the standings table','s')}
       </ul>
       ${isSl?`<p class="note" style="margin:10px 0 0">Loaded from Sleeper. Tap <b>Refresh my leagues</b> below to update everything.</p>`:''}`;
+    for(const c of [cRoster,cOpp,cStand]){for(const el of c.querySelectorAll(':scope > label.ghost, :scope > h2 + p.note, :scope > p.note[id$="shotMsg"]'))el.classList.toggle('hidden',isSl)}
+    {const sm=$$('sshotMsg');if(sm&&!isSl&&/^In Yahoo/.test(sm.textContent))sm.textContent=plat==='ESPN'?'In ESPN: League, then Standings. Screenshot the full table.':plat==='Yahoo'?'In Yahoo: League, then Standings. Screenshot the full table.':'Screenshot the full standings table.'}
+    {const n=SCd.querySelector('p.note');if(n&&!W_IN())n.textContent=isSl?'Updates rosters, matchups, standings and schedules for all your Sleeper leagues.':"Type your Sleeper username: Octo loads every league you're in, with your roster, this week's opponent, standings and schedule. No password needed (Sleeper league data is public)."}
     $$('mtSetSum').textContent=`· ${plat}, ${$$('scoring').value}, ${$$('teams').value||'?'} teams`;
     if(!paint.done){paint.done=1;dRoster.open=!okR;dOpp.open=false;dStand.open=false}
     // Sleeper card: refresh mode for Sleeper leagues, compact elsewhere once set up
