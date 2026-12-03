@@ -483,7 +483,7 @@ async function ensureOdds(force){
   const t=team||readTeam();
   if(!sample||!t.standings||(!t.leagueSched&&!t.sched))return 'Add your standings and the league schedule in My team first.';
   const key=oddsKey(t);
-  if(!force&&odds&&odds.key===key)return null;
+  if(!force&&odds&&odds.key===key&&odds.model&&odds.champ!=null)return null;
   if(t.oddsModel&&t.oddsModel.week==t.week){try{odds={...simulate(t.oddsModel),week:t.week,key,exact:true,model:t.oddsModel};store.set('odds',odds);renderOdds();try{renderPlan();renderLeagueCards()}catch(e){}return null}catch(e){}}
   try{
     const mdl=await sample.json(oddsParsePrompt(t),{modelTier:'default'});
