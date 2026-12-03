@@ -501,7 +501,10 @@ async function ensureOdds(force){
   try{
     const mdl=await sample.json(oddsParsePrompt(t),{modelTier:'default'});
     if(!mdl||!Array.isArray(mdl.teams)||!mdl.teams.length||!Array.isArray(mdl.games))throw {message:"Couldn't calculate the odds this time."};
-    odds={...simulate(mdl),week:t.week,key,model:mdl};store.set('odds',odds);renderOdds();try{renderPlan();renderLeagueCards()}catch(e){}
+    {const wk=+t.week||CUR_WEEK,last=Math.max(wk,Math.min(18,+mdl.last_week||(/end[^.]*week\s*(\d+)/i.exec(t.playoffs||'')||[])[1]||14));const N=mdl.teams.length;let filled=0;
+      for(let w=wk;w<=last;w++){if(mdl.games.some(g=>+g.week===w))continue;const ids=mdl.teams.map(x=>x.name);if(N%2)ids.push(null);const n=ids.length,r=(w-wk+1)%(n-1);const rot=[ids[0],...ids.slice(1).slice(r),...ids.slice(1).slice(0,r)];for(let i=0;i<n/2;i++){const a=rot[i],b=rot[n-1-i];if(a&&b){mdl.games.push({week:w,a,b,status:'future',a_pts:null,b_pts:null});filled++}}}
+      mdl.last_week=last;if(filled)mdl.guessed=true;}
+    odds={...simulate(mdl),week:t.week,key,model:mdl};if(mdl.guessed)odds.missing=true;store.set('odds',odds);renderOdds();try{renderPlan();renderLeagueCards()}catch(e){}
     return null;
   }catch(e){return (e&&e.message)||"Couldn't calculate the odds this time."}
 }
@@ -2255,12 +2258,16 @@ if(window.claude&&claude.use){
   save.addEventListener('click',()=>{setTimeout(()=>{show('plan');const b=$$('planBtn');if(b&&!b.disabled)b.click()},150)});
   const lines=id=>($$(id).value||'').split('\n').map(x=>x.trim()).filter(Boolean);
   function paint(){
+    if(st.contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return;
     const rs=lines('roster'),sample=$$('roster').value===SAMPLE;
     const okR=rs.length>=5&&!sample,okO=lines('opp').length>=3,okS=lines('standings').length>=3,okSch=!!($$('leagueSched').value.trim()||$$('sched').value.trim());
     const inj=rs.filter(l=>/\((Q|D|O|IR|IR-R|PUP|SUSP)\)/.test(l)).length;
     const L=leagues.find(l=>l.id===curLeague),plat=$$('platform').value,isSl=String(curLeague).startsWith('sl_');
     const row=(ok,t,d,go)=>`<li style="display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)"><span style="width:24px;height:24px;flex:none;border-radius:99px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;background:${ok?'var(--green)':'transparent'};color:${ok?'#fff':'var(--mute)'};border:${ok?'none':'2px solid var(--line)'}">${ok?'✓':''}</span><span style="flex:1"><b>${t}</b><br><span style="font-size:13px;color:var(--mute)">${d}</span></span>${ok?'':`<button type="button" class="ghost" data-go="${go}" style="min-height:36px;padding:4px 12px;font-size:13px;flex:none">Add</button>`}</li>`;
     const all=okR&&okO&&okS;
+    {const n=lines('standings').filter(l=>/^\d/.test(l)).length;if(n>=4&&+$$('teams').value!==n){$$('teams').value=n;quiet()}}
+    const noBench=okR&&!rs.some(l=>/^(BN|IR) /.test(l));
+    const po=$$('playoffs').value||'',endW=(/(?:end|through|after)[^.]*?week\s*(\d+)/i.exec(po)||[])[1],spots=(/top\s*(\d+)/i.exec(po)||[])[1];
     st.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><h2 style="font-size:22px">${esc(L?L.name:'My league')}</h2><span style="font-size:13px;color:var(--mute)">${esc(plat)} · ${esc($$('scoring').value)} · ${esc($$('teams').value||'?')} teams · week ${esc($$('week').value||CUR_WEEK)}</span></div>
       <p class="note" style="margin:4px 0 6px">${all?'Everything Octo needs is here. Changes save automatically.':'Octo needs these to build your plan. Changes save automatically.'}</p>
       <ul style="list-style:none;padding:0;margin:0">
@@ -2268,6 +2275,8 @@ if(window.claude&&claude.use){
         ${row(okO,"This week's matchup",okO?`vs ${esc($$('oppName').value||'opponent')}${$$('myProj').value&&$$('oppProj').value?` · projected ${esc($$('myProj').value)} to ${esc($$('oppProj').value)}`:''}`:'Upload the matchup screen','o')}
         ${row(okS,'Standings'+(okSch?' and schedule':''),okS?`${lines('standings').filter(l=>/^\d/.test(l)).length||lines('standings').length} teams${okSch?'':' · schedule missing: playoff odds will be rough'}`:'Upload the standings table','s')}
       </ul>
+      ${noBench?`<p style="margin:8px 0 0;font-size:14px;color:var(--deep)"><b>Only your starters were found.</b> Paste or upload your full team page so Octo can see your bench.</p>`:''}
+      ${okS&&(!endW||!spots)?`<div style="margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--soft)"><b style="font-size:14px">Season format</b> <span style="font-size:13px;color:var(--mute)">(needed for playoff odds)</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:14px">Regular season ends after week <input id="mtEnd" type="number" min="${CUR_WEEK}" max="18" value="${endW||''}" placeholder="14" style="width:70px;min-height:38px"> · Playoff teams <input id="mtSpots" type="number" min="2" max="12" value="${spots||''}" placeholder="4" style="width:64px;min-height:38px"></div></div>`:''}
       ${isSl?`<p class="note" style="margin:10px 0 0">Loaded from Sleeper. Tap <b>Refresh my leagues</b> below to update everything.</p>`:''}`;
     for(const c of [cRoster,cOpp,cStand]){for(const el of c.querySelectorAll(':scope > label.ghost, :scope > h2 + p.note, :scope > p.note[id$="shotMsg"]'))el.classList.toggle('hidden',isSl)}
     {const sm=$$('sshotMsg');if(sm&&!isSl&&/^In Yahoo/.test(sm.textContent))sm.textContent=plat==='ESPN'?'In ESPN: League, then Standings. Screenshot the full table.':plat==='Yahoo'?'In Yahoo: League, then Standings. Screenshot the full table.':'Screenshot the full standings table.'}
@@ -2279,6 +2288,7 @@ if(window.claude&&claude.use){
     if(!W_IN()){if(u&&!$$('slUser').value)$$('slUser').value=u;$$('slGo').textContent=isSl?'Refresh my leagues':'Load my leagues';SCd.classList.toggle('hidden',!isSl&&okR);SCd.querySelector('h2').textContent=isSl?'Sleeper':'Play on Sleeper? Load everything in one tap'}
   }
   const W_IN=()=>{const w=document.getElementById('welcome');return w&&w.contains(SCd)};
+  st.addEventListener('change',e=>{if(!e.target.matches('#mtEnd,#mtSpots'))return;const w=+($$('mtEnd')||{}).value,k=+($$('mtSpots')||{}).value;if(!w||!k){return}$$('playoffs').value=`Top ${k} of ${$$('teams').value||'?'} teams make the playoffs. Regular season ends after week ${w}.`;quiet();paint();toast('Season format saved')});
   st.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(!b)return;const c={r:cRoster,o:cOpp,s:cStand}[b.dataset.go];c.scrollIntoView({behavior:'smooth',block:'start'});const lab=c.querySelector('label.ghost');if(lab){lab.style.boxShadow='0 0 0 4px rgba(255,107,61,.45)';setTimeout(()=>lab.style.boxShadow='',2200)}});
   $$('slGo').addEventListener('click',()=>{try{localStorage.setItem('4w_slUser',($$('slUser').value||'').trim())}catch(e){}},true);
   setInterval(()=>{if(!V.classList.contains('hidden'))paint()},1500);paint();
