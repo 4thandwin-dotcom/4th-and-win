@@ -2188,7 +2188,7 @@ if(window.claude&&claude.use){
   const WHERE={Yahoo:['Open your team in the Yahoo Fantasy app or site (My Team).','Tap Matchup and screenshot both lineups.','Go to League, then Standings, and screenshot the table.'],
     ESPN:['Open My Team in the ESPN Fantasy app.','Open Scoreboard or Matchup and screenshot both lineups.','Open League, then Standings, and screenshot the table.'],
     Other:['Screenshot your team page (your whole roster).','Screenshot this week\'s matchup (both lineups).','Screenshot the league standings.']};
-  let plat=null;
+  let plat=null,flow=false;
   const needsSetup=()=>{const t=team;return !t||!t.roster||t.roster===SAMPLE};
   function restoreSleeper(){if(SC.parentNode!==SCHOME)SCHOME.insertBefore(SC,SCNEXT);SC.classList.remove('hidden')}
   function step(n,txt,forId,msgId){return `<div style="display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:start;padding:10px 0;border-top:1px solid var(--line)"><span class="disp" style="width:30px;height:30px;border-radius:99px;background:var(--orange);color:#1A0E08;display:flex;align-items:center;justify-content:center;font-weight:700">${n}</span><div><p style="margin:0 0 8px">${txt}</p><label for="${forId}" class="ghost" style="display:flex;align-items:center;justify-content:center;min-height:46px;border-radius:12px;cursor:pointer;border:1px dashed var(--line);font-weight:600">Upload screenshot ${n}</label><p class="note" data-mirror="${msgId}" style="margin:6px 0 0"></p></div></div>`}
@@ -2207,14 +2207,14 @@ if(window.claude&&claude.use){
     const sel=document.getElementById('platform');if(sel&&[...sel.options].some(o=>o.value===plat))sel.value=plat;
     document.getElementById('wDone').onclick=()=>{
       if(!document.getElementById('roster').value.trim()||document.getElementById('roster').value===SAMPLE){toast('Upload screenshot 1 (your team) first.');return}
-      document.getElementById('saveTeam').click();W.classList.add('hidden');show('plan');setTimeout(()=>document.getElementById('planBtn').click(),300);
+      flow=false;document.getElementById('saveTeam').click();W.classList.add('hidden');show('plan');setTimeout(()=>document.getElementById('planBtn').click(),300);
     };
   }
   function mirror(){for(const p of B.querySelectorAll('[data-mirror]')){const src=document.getElementById(p.dataset.mirror);p.textContent=src?src.textContent:''}}
   setInterval(()=>{if(!W.classList.contains('hidden'))mirror()},700);
-  document.getElementById('wPlat').addEventListener('click',e=>{const b=e.target.closest('button[data-p]');if(!b)return;plat=b.dataset.p;render()});
-  function check(){const need=needsSetup();W.classList.toggle('hidden',!need);{const pc=document.getElementById('planHead').closest('.card');if(pc)pc.classList.toggle('hidden',need)}if(!need){plat=null;render();const h=SC.querySelector('h2');if(h)h.classList.remove('hidden');const n=SC.querySelector('p.note');if(n)n.classList.remove('hidden');SC.style.cssText=''}}
-  const _sw=switchLeague;switchLeague=function(id){_sw(id);check()};
+  document.getElementById('wPlat').addEventListener('click',e=>{const b=e.target.closest('button[data-p]');if(!b)return;plat=b.dataset.p;flow=plat!=='Sleeper';render()});
+  function check(){const need=needsSetup()||flow;W.classList.toggle('hidden',!need);{const pc=document.getElementById('planHead').closest('.card');if(pc)pc.classList.toggle('hidden',need)}if(!need){plat=null;render();const h=SC.querySelector('h2');if(h)h.classList.remove('hidden');const n=SC.querySelector('p.note');if(n)n.classList.remove('hidden');SC.style.cssText=''}}
+  const _sw=switchLeague;switchLeague=function(id){flow=false;plat=null;_sw(id);check()};
   setInterval(check,1500);check();render();
 })();
 
