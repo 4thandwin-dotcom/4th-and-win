@@ -1895,7 +1895,7 @@ let leagues=store.get('leagues',null)||[{id:'main',name:'My league'}];
 function saveLeagues(){store.set('leagues',leagues)}
 function renderLeagueSel(){
   $('leagueSel').innerHTML=leagues.map(l=>`<option value="${esc(l.id)}"${l.id===curLeague?' selected':''}>${esc(l.name)}</option>`).join('');
-  $('delLeague').classList.toggle('hidden',curLeague==='main');
+  $('delLeague').classList.toggle('hidden',leagues.length<=1);
   const L=leagues.find(l=>l.id===curLeague);$('leagueName').value=L?L.name:'';
   $('loadMain').classList.toggle('hidden',!(isOwnerView&&curLeague==='main'));
   syncLine();
@@ -1915,7 +1915,8 @@ function switchLeague(id){
 }
 $('leagueSel').addEventListener('change',e=>switchLeague(e.target.value));
 $('newLeague').addEventListener('click',()=>{const id='L'+Date.now();leagues.push({id,name:'New league '+leagues.length});saveLeagues();switchLeague(id);show('team');$('leagueName').focus()});
-$('delLeague').addEventListener('click',()=>{if(curLeague==='main')return;const gone=curLeague;leagues=leagues.filter(l=>l.id!==gone);saveLeagues();try{for(const k of Object.keys(localStorage))if(k.startsWith('4w_'+gone+'_'))localStorage.removeItem(k)}catch(e){}switchLeague('main')});
+function dropLeague(id){leagues=leagues.filter(l=>l.id!==id);try{for(const k of Object.keys(localStorage))if(k.startsWith('4w_'+id+'_'))localStorage.removeItem(k)}catch(e){}}
+$('delLeague').addEventListener('click',()=>{if(leagues.length<=1)return;const gone=curLeague;dropLeague(gone);saveLeagues();switchLeague(leagues[0].id)});
 async function ownerSetup(){
   let u=null;try{u=await null}catch(e){}
   let own=false;try{own=u?!!(await u.isOwner()):false}catch(e){}
@@ -2168,6 +2169,7 @@ if(window.claude&&claude.use){
         store.setIn(id,'team',t);
         if(!first)first=id;
       }
+      if(first){for(const l of [...leagues]){if(String(l.id).startsWith('sl_'))continue;const tt=store.getIn(l.id,'team',null);if(!tt||!tt.roster||tt.roster===SAMPLE)dropLeague(l.id)}}
       saveLeagues();
       if(!first){msg('Found your leagues, but none had a roster owned by you.');btn.disabled=false;return}
       msg(`Loaded ${n} league${n>1?'s':''}${skippedBB?` (skipped ${skippedBB} best-ball league${skippedBB>1?'s':''}: no lineups to set)`:''}. Switching to the first one.`);
