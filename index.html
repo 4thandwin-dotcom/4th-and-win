@@ -929,10 +929,11 @@ function simulate(m,N=20000,opt={}){
     }
     const order=[...Array(T).keys()].sort((x,y)=>W[y]-W[x]||PF[y]-PF[x]);
     const inP=order.indexOf(me)<spots;
+    const PN=[];for(let r=0;r<R;r++){const row=[];for(let i=0;i<T;i++)row.push(randn());PN.push(row)}
     if(inP){made++;
-      let field=order.slice(0,spots);const byes=Math.pow(2,R)-spots;let alive=field.slice(0,byes),play=field.slice(byes);
-      const sc=i=>mean[i]+(i===me?pob:0)+randn()*SD;
-      while(play.length>1){const nx=[];for(let a=0,b=play.length-1;a<b;a++,b--){nx.push(sc(play[a])>=sc(play[b])?play[a]:play[b])}play=[...alive,...nx].sort((x,y)=>field.indexOf(x)-field.indexOf(y));alive=[]}
+      let field=order.slice(0,spots);const byes=Math.pow(2,R)-spots;let alive=field.slice(0,byes),play=field.slice(byes);let rd=0;
+      const sc=i=>mean[i]+(i===me?pob:0)+PN[Math.min(rd,R-1)][i]*SD;
+      while(play.length>1){const nx=[];for(let a=0,b=play.length-1;a<b;a++,b--){nx.push(sc(play[a])>=sc(play[b])?play[a]:play[b])}play=[...alive,...nx].sort((x,y)=>field.indexOf(x)-field.indexOf(y));alive=[];rd++}
       if(play[0]===me)champ++;
     }
     let all=true;
