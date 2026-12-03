@@ -2294,6 +2294,98 @@ if(window.claude&&claude.use){
   });
 })();
 
+/* Quick import: paste page text, paste or drop screenshots (several at once). Octo works out what each one is. */
+(function(){
+  const $$=id=>document.getElementById(id);
+  const mk=()=>{const d=document.createElement('div');d.className='qiZone';d.tabIndex=0;d.style.cssText='border:2px dashed var(--orange);border-radius:16px;padding:16px;text-align:center;cursor:pointer;outline:none';
+    d.innerHTML=`<div style="font-size:17px;font-weight:700">⚡ Fastest way: copy and paste</div>
+      <ol style="text-align:left;margin:10px auto 0;max-width:420px;padding-left:20px;font-size:14px;line-height:1.55">
+        <li>Open your team page on Yahoo or ESPN in another tab.</li>
+        <li>Press <b>Ctrl+A</b>, then <b>Ctrl+C</b> (on Mac: <b>⌘A</b>, <b>⌘C</b>).</li>
+        <li>Come back here and press <b>Ctrl+V</b> (<b>⌘V</b>).</li>
+        <li>Do the same with your <b>matchup</b> page and the <b>standings</b> page.</li>
+      </ol>
+      <p class="note" style="margin:8px 0 0">Screenshots work too: paste them, drag them here, or <u>choose files</u> (several at once). Octo figures out which page is which.</p>
+      <p class="qiMsg" style="margin:10px 0 0;font-weight:600"></p>`;
+    d.addEventListener('click',e=>{if(e.target.closest('u'))pick.click();else d.focus()});
+    d.addEventListener('dragover',e=>{e.preventDefault();d.style.background='rgba(255,107,61,.12)'});
+    d.addEventListener('dragleave',()=>d.style.background='');
+    d.addEventListener('drop',e=>{e.preventDefault();d.style.background='';const fs=[...(e.dataTransfer.files||[])].filter(f=>/^image\//.test(f.type));if(fs.length)images(fs)});
+    return d};
+  const pick=document.createElement('input');pick.type='file';pick.accept='image/*';pick.multiple=true;pick.className='hidden';document.body.append(pick);
+  pick.addEventListener('change',()=>{const fs=[...pick.files];pick.value='';if(fs.length)images(fs)});
+  const say=t=>{for(const m of document.querySelectorAll('.qiMsg'))m.textContent=t};
+  const visible=()=>[...document.querySelectorAll('.qiZone')].some(z=>z.offsetParent!==null);
+  document.addEventListener('paste',e=>{
+    if(!visible())return;const tg=e.target;if(tg&&(tg.tagName==='TEXTAREA'||(tg.tagName==='INPUT'&&tg.type!=='file')))return;
+    const items=[...(e.clipboardData&&e.clipboardData.items||[])];
+    const fs=items.filter(i=>i.kind==='file'&&/^image\//.test(i.type)).map(i=>i.getAsFile()).filter(Boolean);
+    if(fs.length){e.preventDefault();images(fs);return}
+    const txt=e.clipboardData&&e.clipboardData.getData('text/plain');
+    if(txt&&txt.trim().length>40){e.preventDefault();text(txt)}
+  });
+  const route={roster:'shot',matchup:'oshot',standings:'sshot',players:'fshot'};
+  const label={roster:'your roster',matchup:'the matchup',standings:'the standings',players:'available players'};
+  async function images(fs){
+    if(!sample){say('Octo is not connected yet. Reload the page.');return}
+    for(let i=0;i<fs.length;i++){
+      say(`Looking at screenshot ${i+1} of ${fs.length}…`);
+      let k='roster';
+      try{const r=await sample.json('What kind of fantasy football screenshot is this? roster = one team\'s full roster (starters and bench). matchup = a head-to-head matchup showing two teams or an opponent\'s lineup. standings = a league standings table. players = a list of available players or free agents. Reply with JSON only: {"kind":"roster|matchup|standings|players"}',{images:[fs[i]],modelTier:'default'});if(r&&route[r.kind])k=r.kind}catch(e){}
+      const inp=$$(route[k]);if(!inp)continue;
+      const dt=new DataTransfer();dt.items.add(fs[i]);inp.files=dt.files;
+      say(`Screenshot ${i+1}: reading ${label[k]}…`);
+      inp.dispatchEvent(new Event('change'));
+      const msg=$$(route[k]+'Msg');const t0=Date.now();
+      await new Promise(res=>{const iv=setInterval(()=>{if(!inp.value||Date.now()-t0>90000){clearInterval(iv);res()}},500)});
+      say(`✓ ${label[k][0].toUpperCase()+label[k].slice(1)}: ${msg?msg.textContent:'done'}`);
+    }
+  }
+  const slotOf=p=>{const s=String(p.slot||'').toUpperCase(),pos=String(p.pos||'').toUpperCase();if(['BN','IR'].includes(s))return `${s} ${pos}`;if(['FLEX','W/R/T','W/R','SUPERFLEX','OP','Q/W/R/T'].includes(s))return 'FLEX '+pos;return pos||s};
+  const pl=p=>`${p.name||''}${p.team?', '+p.team:''}${p.status?' ('+p.status+')':''}`;
+  async function text(raw){
+    if(!sample){say('Octo is not connected yet. Reload the page.');return}
+    say('Octo is reading what you pasted…');
+    const mine=$$('roster').value.trim();
+    try{
+      const r=await sample.json(`Below is text the user copied from a fantasy football website page (Yahoo, ESPN, Sleeper, NFL or similar), including menus and ads. Work out which page it is and pull out the data.
+kind: roster = the user's own team page; matchup = a head-to-head matchup page; standings = the league standings page; players = a list of available players or free agents.
+${mine&&mine!==SAMPLE?`The user's roster is already known:\n${mine}\nOn a matchup page, the opponent is the team that is not this one.`:'On a matchup page with two teams, the user is usually listed first or marked as "My team"; the other team is the opponent.'}
+Always write each player's full first and last name as the NFL lists him, including suffixes; expand shortened names using the team and position shown. For a defense write the full team name. Copy injury tags (Q, D, O, IR, IR-R, PUP, SUSP).
+Reply with JSON only:
+{"kind":"roster|matchup|standings|players","platform":"Yahoo|ESPN|Sleeper|Other","league_name":"if shown or empty","team_name":"the user's team name if shown or empty","week":number or null,"scoring":"PPR|Half PPR|Standard|unknown",
+"players":[{"slot":"QB|RB|WR|TE|FLEX|K|DEF|BN|IR","pos":"QB|RB|WR|TE|K|DEF","name":"","team":"","status":"","proj":number or null,"last":number or null}],
+"opponent_name":"","opponent_starters":[{"slot":"","pos":"","name":"","team":"","status":"","proj":number or null}],"my_projected":number or null,"opponent_projected":number or null,
+"teams":[{"rank":number,"name":"","record":"W-L-T","pf":number or null,"pa":number or null,"streak":""}],"schedule":"","playoffs":"",
+"available":[{"pos":"","name":"","team":"","status":"","proj":number or null,"rostered":"","waiver":"FA or W (date) or empty"}]}
+Leave the parts that do not apply empty.
+
+Copied text:
+${raw.slice(0,30000)}`,{modelTier:'default'});
+      const k=r&&r.kind;let done='';
+      if(r&&r.platform&&[...$$('platform').options].some(o=>o.value===r.platform))$$('platform').value=r.platform;
+      if(r&&r.scoring&&['PPR','Half PPR','Standard'].includes(r.scoring))$$('scoring').value=r.scoring;
+      if(r&&+r.week>0&&+r.week<19)$$('week').value=r.week;
+      if(r&&r.team_name&&!$$('myName').value)$$('myName').value=r.team_name;
+      if(r&&r.league_name&&/^(My league|New league)/.test(($$('leagueName').value||'My league')))$$('leagueName').value=r.league_name;
+      if(k==='roster'&&r.players&&r.players.length){$$('roster').value=r.players.map(p=>`${slotOf(p)} ${pl(p)}${typeof p.proj==='number'?' [proj '+p.proj+']':''}${typeof p.last==='number'?' [last wk '+p.last+']':''}`).join('\n');done=`✓ Your roster: ${r.players.length} players`}
+      else if(k==='matchup'&&r.opponent_starters&&r.opponent_starters.length){$$('opp').value=r.opponent_starters.map(p=>`${slotOf(p)} ${pl(p)}${typeof p.proj==='number'?' [proj '+p.proj+']':''}`).join('\n');if(r.opponent_name)$$('oppName').value=r.opponent_name;if(typeof r.my_projected==='number')$$('myProj').value=r.my_projected;if(typeof r.opponent_projected==='number')$$('oppProj').value=r.opponent_projected;
+        if((!mine||mine===SAMPLE)&&r.players&&r.players.length)$$('roster').value=r.players.map(p=>`${slotOf(p)} ${pl(p)}${typeof p.proj==='number'?' [proj '+p.proj+']':''}`).join('\n');
+        done=`✓ Matchup: vs ${r.opponent_name||'opponent'}, ${r.opponent_starters.length} starters`}
+      else if(k==='standings'&&r.teams&&r.teams.length){$$('standings').value=r.teams.map(x=>`${x.rank??''} ${x.name||''} ${x.record||''}${typeof x.pf==='number'?', PF '+x.pf:''}${typeof x.pa==='number'?', PA '+x.pa:''}${x.streak?', '+x.streak:''}`.trim()).join('\n');if(r.schedule)$$('sched').value=r.schedule;if(r.playoffs)$$('playoffs').value=r.playoffs;done=`✓ Standings: ${r.teams.length} teams`}
+      else if(k==='players'&&r.available&&r.available.length){$$('fa').value=r.available.map(p=>`${p.pos||''} ${pl(p)}${typeof p.proj==='number'?' [proj '+p.proj+']':''}${p.rostered?' ['+p.rostered+' rostered]':''}${p.waiver?' ['+p.waiver+']':''}`.trim()).join('\n');done=`✓ Available players: ${r.available.length}`}
+      if(!done)throw 0;
+      $$('roster').dispatchEvent(new Event('input',{bubbles:true}));
+      const left=[!$$('roster').value.trim()||$$('roster').value===SAMPLE?'your team page':'',!$$('opp').value.trim()?'your matchup page':'',!$$('standings').value.trim()?'the standings page':''].filter(Boolean);
+      say(done+(left.length?`. Next: paste ${left[0]}.`:'. All set!'));
+    }catch(e){say("Couldn't make sense of that. Make sure you copied the whole page (Ctrl+A, then Ctrl+C), or paste a screenshot instead.")}
+  }
+  // place zones: welcome screenshot path and My team status card
+  const wb=$$('wBody');new MutationObserver(()=>{const d=$$('wDone');if(d&&!wb.querySelector('.qiZone')){const z=mk();const first=wb.querySelector('p.note');first.after(z);const or=document.createElement('p');or.className='note';or.style.cssText='text-align:center;margin:10px 0 2px;font-weight:600';or.textContent='or upload one screenshot at a time:';z.after(or)}}).observe(wb,{childList:true});
+  const st=$$('mtStatus');const z2=mk();z2.style.marginTop='0';const wrap=document.createElement('div');wrap.className='card';wrap.id='qiCard';wrap.append(z2);st.after(wrap);
+  setInterval(()=>{wrap.classList.toggle('hidden',String(curLeague).startsWith('sl_'))},1500);
+})();
+
 }
 </script>
 </body>
