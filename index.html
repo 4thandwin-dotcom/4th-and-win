@@ -290,6 +290,7 @@ a.ylink:hover{filter:brightness(1.15)}
 
   <button class="primary" id="saveTeam" style="width:100%">Save my team</button>
   <button class="ghost hidden" id="delLeague" type="button" style="width:100%;margin-top:10px">Remove this league from the app</button>
+  <button class="ghost" id="clearAll" type="button" style="width:100%;margin-top:10px;color:var(--deep);border-color:var(--deep)">Clear all leagues</button>
 </section>
 
 <!-- CALLED IT -->
@@ -2281,6 +2282,16 @@ if(window.claude&&claude.use){
   st.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(!b)return;const c={r:cRoster,o:cOpp,s:cStand}[b.dataset.go];c.scrollIntoView({behavior:'smooth',block:'start'});const lab=c.querySelector('label.ghost');if(lab){lab.style.boxShadow='0 0 0 4px rgba(255,107,61,.45)';setTimeout(()=>lab.style.boxShadow='',2200)}});
   $$('slGo').addEventListener('click',()=>{try{localStorage.setItem('4w_slUser',($$('slUser').value||'').trim())}catch(e){}},true);
   setInterval(()=>{if(!V.classList.contains('hidden'))paint()},1500);paint();
+})();
+
+
+/* Clear all leagues: two-tap confirm, keeps the tester code. */
+(function(){const b=document.getElementById('clearAll');let armed=0,t=0;
+  b.addEventListener('click',()=>{
+    if(!armed){armed=1;b.textContent='Tap again to delete every league and plan';b.style.background='var(--deep)';b.style.color='#fff';clearTimeout(t);t=setTimeout(()=>{armed=0;b.textContent='Clear all leagues';b.style.background='';b.style.color='var(--deep)'},4000);return}
+    try{for(const k of Object.keys(localStorage))if(k.startsWith('4w_')&&k!=='4w_access_code')localStorage.removeItem(k)}catch(e){}
+    location.reload();
+  });
 })();
 
 }
