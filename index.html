@@ -1337,6 +1337,7 @@ function carryDone(prev){
 }
 const YL={};
 function yLink(x,t){
+  if(t&&t.platform==='Sleeper'){const lid=String(t.id||'').replace(/^sl_/,'');return lid?`https://sleeper.com/leagues/${lid}/team`:'https://sleeper.com/'}
   const y=t&&YL[t.id];if(!y)return 'https://football.fantasysports.yahoo.com/';
   const base=`https://football.fantasysports.yahoo.com/f1/${y[0]}`;
   const who=x.add||x.player;
@@ -1344,7 +1345,7 @@ function yLink(x,t){
   if(x.kind==='waiver')return `${base}/players`;
   return `${base}/${y[1]}`;
 }
-function yLabel(x){return x.kind==='waiver'||x.add?'Claim in Yahoo':x.kind==='checkpoint'||x.player?'Check in Yahoo':'Set lineup in Yahoo'}
+function yLabel(x){const P=(team&&team.platform)||'Yahoo';const app=P==='Sleeper'?'Sleeper':P==='ESPN'?'ESPN':'Yahoo';return x.kind==='waiver'||x.add?'Claim in '+app:x.kind==='checkpoint'||x.player?'Check in '+app:'Set lineup in '+app}
 const INFO={
   win:['Chance to win this week','Octo simulates your matchup 40,000 times, using a realistic range of scores for every player on both teams. This is how often your lineup outscores your opponent. 62% means you win about 6 of every 10 games like this one, so a loss is still quite possible.'],
   playoff:['Playoff odds','Octo plays out the rest of the regular season 20,000 times, using each team\'s scoring and the real schedule. 10% means you make the playoffs in about 1 of every 10 of those seasons. "If you win" and "if you lose" show how much this week\'s game moves your odds.'],
